@@ -1,0 +1,75 @@
+:root {
+  /* Palette — Deep Purple + Electric Blue + Dark Black */
+  --color-bg-black: #05050a;
+  --color-bg-elevated: #0a0b14;
+  --color-surface-glass: rgba(16, 17, 30, 0.72);
+  --color-surface-glass-hover: rgba(24, 25, 44, 0.84);
+  --color-border-glass: rgba(139, 92, 246, 0.28);
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+
+  --color-primary-purple: #7c3aed;
+  --color-primary-purple-deep: #5b21b6;
+  --color-primary-purple-glow: rgba(124, 58, 237, 0.45);
+
+  --color-secondary-blue: #2563eb;
+  --color-secondary-electric: #38bdf8;
+  --color-secondary-blue-glow: rgba(37, 99, 235, 0.45);
+
+  --color-text-white: #f8fafc;
+  --color-text-light-gray: #a1a1aa;
+  --color-text-muted: #71717a;
+
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+
+  /* Gradients */
+  --gradient-cta: linear-gradient(135deg, #7c3aed 0%, #2563eb 55%, #38bdf8 100%);
+  --gradient-border: linear-gradient(135deg, rgba(124, 58, 237, 0.65), rgba(56, 189, 248, 0.5));
+  --gradient-ambient: radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.22), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.2), transparent 46%),
+    #05050a;
+
+  /* Radii & Shadows */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 9999px;
+
+  --shadow-glass: 0 18px 40px -12px rgba(0, 0, 0, 0.72), 0 0 1px rgba(255, 255, 255, 0.14);
+  --shadow-neon-purple: 0 0 24px rgba(124, 58, 237, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
+  --shadow-neon-blue: 0 0 24px rgba(56, 189, 248, 0.3), 0 8px 24px rgba(0, 0, 0, 0.6);
+
+  /* Typography */
+  --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Responsive Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+}
+
+:root[data-theme='light'] {
+  --color-bg-black: #f5f6fb;
+  --color-bg-elevated: #ffffff;
+  --color-surface-glass: rgba(255, 255, 255, 0.88);
+  --color-surface-glass-hover: rgba(255, 255, 255, 0.96);
+  --color-border-glass: rgba(109, 40, 217, 0.22);
+  --color-border-subtle: rgba(15, 23, 42, 0.1);
+  --color-text-white: #0f172a;
+  --color-text-light-gray: #475569;
+  --color-text-muted: #64748b;
+  --gradient-ambient: radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.12), transparent 44%),
+    radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.1), transparent 46%),
+    #f5f6fb;
+  --shadow-glass: 0 12px 30px -10px rgba(15, 23, 42, 0.14), 0 0 1px rgba(15, 23, 42, 0.08);
+  --shadow-neon-purple: 0 8px 24px rgba(124, 58, 237, 0.14);
+  --shadow-neon-blue: 0 8px 24px rgba(37, 99, 235, 0.14);
+}
+

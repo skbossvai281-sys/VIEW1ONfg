@@ -1,0 +1,1486 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- HARDENED PRIMITIVES ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && (
+        !('firebase' in request.auth.token) ||
+        !('sign_in_provider' in request.auth.token.firebase) ||
+        request.auth.token.firebase.sign_in_provider != 'anonymous'
+      );
+    }
+
+    function isSafeHttpsUrl(value, maxLen) {
+      return value is string &&
+             value.size() >= 8 &&
+             value.size() <= maxLen &&
+             value.matches('^https://[^\\s<>"\']+$');
+    }
+
+    function isOptionalSafeHttpsUrl(data, key, maxLen) {
+      let u = data.get(key, null);
+      return u == null || isSafeHttpsUrl(u, maxLen);
+    }
+
+    function isOptStr(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isOptInt(val, minVal, maxVal) {
+      return val == null || (val is int && val >= minVal && val <= maxVal);
+    }
+
+    // Strictly ONE Main Owner on VIEW1ON (pinned Owner UID or verified owner email + write-once lock)
+    function isMainOwner() {
+      return isSignedIn() && (
+        request.auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (
+          ('email_verified' in request.auth.token) &&
+          request.auth.token.email_verified == true &&
+          ('email' in request.auth.token) &&
+          request.auth.token.email == 'skbossvai281@gmail.com' &&
+          (!exists(/databases/$(database)/documents/ownerConfig/main) ||
+           get(/databases/$(database)/documents/ownerConfig/main).data.ownerUid == request.auth.uid)
+        )
+      );
+    }
+
+    function isProtectedOwnerUid(uid) {
+      return uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (
+        exists(/databases/$(database)/documents/ownerConfig/main) &&
+        get(/databases/$(database)/documents/ownerConfig/main).data.ownerUid == uid
+      );
+    }
+
+    function isActiveAdminData(data) {
+      return data.status == 'active' &&
+             data.emailVerified == true &&
+             (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true);
+    }
+
+    function isActiveAdmin() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+             isActiveAdminData(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data);
+    }
+
+    function isAnyAdminOrOwner() {
+      return isMainOwner() || isActiveAdmin();
+    }
+
+    function adminHasPermFromDoc(perm) {
+      let adminData = get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+      return ('permissions' in adminData) &&
+             (adminData.permissions is list) &&
+             (perm in adminData.permissions);
+    }
+
+    function adminHasAnyPermFromDoc(perms) {
+      let adminData = get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+      return ('permissions' in adminData) &&
+             (adminData.permissions is list) &&
+             adminData.permissions.hasAny(perms);
+    }
+
+    // Task-based permission verification (UI hiding alone is never relied upon)
+    function hasAdminPerm(perm) {
+      return isMainOwner() || (isActiveAdmin() && adminHasPermFromDoc(perm));
+    }
+
+    function hasAnyAdminPerm(perms) {
+      return isMainOwner() || (isActiveAdmin() && adminHasAnyPermFromDoc(perms));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION HELPERS ---
+
+    function isValidOwnerConfig(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerEmail is string && data.ownerEmail.size() <= 160 &&
+             (data.ownerUid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || data.ownerEmail == 'skbossvai281@gmail.com') &&
+             data.locked == true &&
+             data.requireEmailVerificationForAdmins is bool &&
+             data.alertOnUnfamiliarDevice is bool &&
+             data.maxFailedLoginAttempts is int && data.maxFailedLoginAttempts >= 3 && data.maxFailedLoginAttempts <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 30)) &&
+             isOptionalSafeHttpsUrl(data, 'photoUrl', 500) &&
+             (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('channelId' in data) || data.channelId == null || (data.channelId is string && data.channelId.size() <= 128)) &&
+             data.role in ['user', 'admin'] &&
+             data.accountStatus in ['active', 'suspended', 'blocked', 'deleted'] &&
+             (!('recentSearches' in data) || (data.recentSearches is list && data.recentSearches.size() <= 20 && (data.recentSearches.size() == 0 || (data.recentSearches[0] is string && data.recentSearches[0].size() <= 100)))) &&
+             (!('savedVideoIds' in data) || (data.savedVideoIds is list && data.savedVideoIds.size() <= 100 && (data.savedVideoIds.size() == 0 || (data.savedVideoIds[0] is string && data.savedVideoIds[0].size() <= 128)))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreatorChannel(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             (!('userId' in data) || (data.userId is string && data.userId == data.ownerUid)) &&
+             data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 80 &&
+             data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 &&
+             (!('username' in data) || (data.username is string && data.username.size() >= 2 && data.username.size() <= 40)) &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 500)) &&
+             isOptionalSafeHttpsUrl(data, 'avatarUrl', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'profilePhoto', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'bannerUrl', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'coverPhoto', 1000) &&
+             (!('category' in data) || (data.category is string && data.category.size() >= 1 && data.category.size() <= 40)) &&
+             data.subscriberCount is int && data.subscriberCount >= 0 &&
+             (!('subscribers' in data) || (data.subscribers is int && data.subscribers >= 0)) &&
+             data.totalViews is int && data.totalViews >= 0 &&
+             data.videoCount is int && data.videoCount >= 0 &&
+             (!('totalVideos' in data) || (data.totalVideos is int && data.totalVideos >= 0)) &&
+             data.isVerified is bool &&
+             data.status in ['active', 'suspended'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChannelHandle(data, handleId) {
+      return handleId.matches('^[a-z0-9_]{3,30}$') &&
+             data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 128 &&
+             data.ownerUid is string && data.ownerUid == data.channelId &&
+             data.username is string && data.username.size() >= 4 && data.username.size() <= 31 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function getSharesCount(data) {
+      return ('sharesCount' in data) ? data.sharesCount : 0;
+    }
+
+    function isValidVideoCounterUpdate() {
+      let inc = incoming();
+      let ext = existing();
+      let diffKeys = inc.diff(ext).affectedKeys();
+      return ext.status == 'active' &&
+             diffKeys.hasOnly(['likes', 'likesCount', 'dislikesCount', 'commentsCount', 'sharesCount', 'views', 'viewsCount']) &&
+             inc.likesCount is int && inc.likesCount >= 0 &&
+             inc.likesCount <= ext.likesCount + 1 &&
+             inc.likesCount >= ext.likesCount - 1 &&
+             (!('likes' in inc) || !('likes' in diffKeys) || inc.likes == inc.likesCount) &&
+             inc.dislikesCount is int && inc.dislikesCount >= 0 &&
+             inc.dislikesCount <= ext.dislikesCount + 1 &&
+             inc.dislikesCount >= ext.dislikesCount - 1 &&
+             inc.commentsCount is int && inc.commentsCount >= 0 &&
+             inc.commentsCount <= ext.commentsCount + 1 &&
+             inc.commentsCount >= ext.commentsCount - 1 &&
+             getSharesCount(inc) is int &&
+             getSharesCount(inc) >= getSharesCount(ext) &&
+             getSharesCount(inc) <= getSharesCount(ext) + 1 &&
+             inc.viewsCount is int && inc.viewsCount >= 0 &&
+             inc.viewsCount >= ext.viewsCount &&
+             inc.viewsCount <= ext.viewsCount + 1 &&
+             (!('views' in inc) || !('views' in diffKeys) || inc.views == inc.viewsCount);
+    }
+
+    function isValidVideoMedia(data) {
+      let tags = data.get('tags', []);
+      let dur = data.get('duration', 0);
+      let prov = data.get('uploadProvider', null);
+      let mod = data.get('moderationStatus', 'approved');
+      let proc = data.get('processingStatus', 'ready');
+      return isOptStr(data.get('publicUserId', null), 60) &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+             isOptionalSafeHttpsUrl(data, 'creatorAvatarUrl', 500) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isOptStr(data.get('description', null), 2000) &&
+             isOptStr(data.get('caption', null), 2000) &&
+             isSafeHttpsUrl(data.videoUrl, 1000) &&
+             isOptionalSafeHttpsUrl(data, 'optimizedVideoUrl', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'hlsUrl', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'thumbnailUrl', 1000) &&
+             isOptionalSafeHttpsUrl(data, 'subtitleUrl', 1000) &&
+             data.videoUrl != data.get('thumbnailUrl', '') &&
+             isOptStr(data.get('publicId', null), 256) &&
+             (prov == null || prov in ['cloudinary', 'firebase', 'external']) &&
+             isOptStr(data.get('uploadIntentId', null), 128) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             tags is list && tags.size() <= 15 && (tags.size() == 0 || (tags[0] is string && tags[0].size() <= 30)) &&
+             data.visibility in ['public', 'unlisted', 'private'] &&
+             data.isShort is bool &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 43200 &&
+             (dur is int && dur >= 0 && dur <= 43200) &&
+             isOptInt(data.get('width', null), 0, 8192) &&
+             isOptInt(data.get('height', null), 0, 8192) &&
+             isOptStr(data.get('resolution', null), 40) &&
+             isOptStr(data.get('musicTitle', null), 100) &&
+             isOptInt(data.get('fileSizeBytes', null), 0, 104857600) &&
+             isOptStr(data.get('mimeType', null), 100) &&
+             mod in ['pending', 'approved', 'rejected', 'blocked'] &&
+             proc in ['pending', 'processing', 'ready', 'failed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideo(data) {
+      let likes = data.get('likes', 0);
+      let views = data.get('views', 0);
+      let shares = data.get('sharesCount', 0);
+      let vid = data.get('videoId', null);
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.get('userId', data.ownerUid) == data.ownerUid &&
+             data.get('uid', data.ownerUid) == data.ownerUid &&
+             (vid == null || (vid is string && vid.size() >= 1 && vid.size() <= 128)) &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             (likes is int && likes >= 0) &&
+             data.dislikesCount is int && data.dislikesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             (shares is int && shares >= 0) &&
+             data.viewsCount is int && data.viewsCount >= 0 &&
+             (views is int && views >= 0) &&
+             data.get('featured', false) is bool &&
+             data.status in ['active', 'removed'] &&
+             isValidVideoMedia(data);
+    }
+
+    function isValidVideoCreate(data, videoId) {
+      return data.ownerUid == request.auth.uid &&
+             data.get('videoId', videoId) == videoId &&
+             data.get('userId', data.ownerUid) == data.ownerUid &&
+             data.get('uid', data.ownerUid) == data.ownerUid &&
+             data.likesCount == 0 &&
+             data.get('likes', 0) == 0 &&
+             data.dislikesCount == 0 &&
+             data.commentsCount == 0 &&
+             data.get('sharesCount', 0) == 0 &&
+             data.viewsCount == 0 &&
+             data.get('views', 0) == 0 &&
+             data.status == 'active' &&
+             (data.get('featured', false) == false || hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION'])) &&
+             data.keys().hasOnly(['videoId', 'userId', 'uid', 'ownerUid', 'publicUserId', 'creatorName', 'creatorAvatarUrl', 'title', 'description', 'caption', 'videoUrl', 'optimizedVideoUrl', 'hlsUrl', 'thumbnailUrl', 'subtitleUrl', 'publicId', 'uploadProvider', 'uploadIntentId', 'category', 'tags', 'visibility', 'isShort', 'duration', 'durationSeconds', 'width', 'height', 'resolution', 'musicTitle', 'fileSizeBytes', 'mimeType', 'likes', 'likesCount', 'dislikesCount', 'commentsCount', 'sharesCount', 'views', 'viewsCount', 'featured', 'moderationStatus', 'processingStatus', 'status', 'createdAt', 'updatedAt']) &&
+             isValidVideoMedia(data);
+    }
+
+    function isValidPost(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             (!('publicUserId' in data) || data.publicUserId == null || (data.publicUserId is string && data.publicUserId.size() <= 60)) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isOptionalSafeHttpsUrl(data, 'authorAvatarUrl', 500) &&
+             data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 2000 &&
+             isOptionalSafeHttpsUrl(data, 'imageUrl', 1000) &&
+             (!('hashtags' in data) || (data.hashtags is list && data.hashtags.size() <= 20)) &&
+             (!('mediaType' in data) || data.mediaType in ['text', 'image']) &&
+             (!('fileSizeBytes' in data) || data.fileSizeBytes == null || (data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 15728640)) &&
+             (!('mimeType' in data) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 100)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.sharesCount is int && data.sharesCount >= 0 &&
+             data.featured is bool &&
+             data.status in ['active', 'pending', 'rejected', 'blocked', 'removed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategoryItem(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 300)) &&
+             isOptionalSafeHttpsUrl(data, 'imageUrl', 1000) &&
+             data.status in ['active', 'hidden'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFaqItem(data) {
+      return data.question is string && data.question.size() >= 2 && data.question.size() <= 200 &&
+             data.answer is string && data.answer.size() >= 2 && data.answer.size() <= 1200 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.status in ['active', 'hidden'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotificationCampaign(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.targetScope in ['all', 'specific'] &&
+             (!('targetUid' in data) || data.targetUid == null || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+             data.type in ['announcement', 'new_video', 'new_post', 'push', 'security'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 400 &&
+             data.recipientCount is int && data.recipientCount >= 0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidVideoLike(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('videoId' in data) || (data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128)) &&
+             data.reaction in ['like', 'dislike'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidVideoView(data, videoId, viewerUid) {
+      return data.videoId == videoId &&
+             data.viewerUid == viewerUid &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.watchDurationMs is int && data.watchDurationMs >= 2000 && data.watchDurationMs <= 86400000 &&
+             (!('videoDurationMs' in data) || (data.videoDurationMs is int && data.videoDurationMs >= 0 && data.videoDurationMs <= 86400000)) &&
+             (data.watchDurationMs >= 5000 ||
+              (('videoDurationMs' in data) && data.videoDurationMs > 0 && data.videoDurationMs <= 10000 && data.watchDurationMs * 2 >= data.videoDurationMs) ||
+              data.watchDurationMs >= 3000) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidVideoShare(data, videoId, userId) {
+      return data.videoId == videoId &&
+             data.userId == userId &&
+             data.shareChannel is string && data.shareChannel.size() >= 1 && data.shareChannel.size() <= 40 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidComment(data) {
+      return (!('videoId' in data) || (data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128)) &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isOptionalSafeHttpsUrl(data, 'authorAvatarUrl', 500) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             (!('parentCommentId' in data) || data.parentCommentId == null || (data.parentCommentId is string && data.parentCommentId.size() <= 128)) &&
+             (!('edited' in data) || data.edited is bool) &&
+             data.status in ['active', 'removed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubscription(data) {
+      return data.subscriberUid is string && data.subscriberUid.size() >= 1 && data.subscriberUid.size() <= 128 &&
+             data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+             isOptionalSafeHttpsUrl(data, 'creatorAvatarUrl', 500) &&
+             data.notificationsEnabled is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.type in ['subscriber', 'comment', 'reply', 'like', 'announcement', 'security', 'new_video', 'new_post', 'push'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 400 &&
+             (!('targetVideoId' in data) || data.targetVideoId == null || (data.targetVideoId is string && data.targetVideoId.size() <= 128)) &&
+             (!('targetChannelUid' in data) || data.targetChannelUid == null || (data.targetChannelUid is string && data.targetChannelUid.size() <= 128)) &&
+             data.isRead is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReport(data) {
+      return data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             data.targetType in ['video', 'post', 'comment', 'channel', 'user'] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             (!('parentVideoId' in data) || data.parentVideoId == null || (data.parentVideoId is string && data.parentVideoId.size() <= 128)) &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 80 &&
+             (!('details' in data) || data.details == null || (data.details is string && data.details.size() <= 500)) &&
+             data.status in ['open', 'reviewed', 'dismissed', 'action_taken'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMonetization(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 80 &&
+             data.status in ['pending', 'approved', 'rejected', 'suspended'] &&
+             data.estimatedEarningsCents is int && data.estimatedEarningsCents >= 0 &&
+             (!('payoutMethod' in data) || data.payoutMethod == null || (data.payoutMethod is string && data.payoutMethod.size() <= 120)) &&
+             (!('reviewNote' in data) || data.reviewNote == null || (data.reviewNote is string && data.reviewNote.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId != 'uknUIE6M36UuHcqNyb0GCuAzurx1' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.email != 'skbossvai281@gmail.com' &&
+             (!('profileInfo' in data) || data.profileInfo == null || (data.profileInfo is string && data.profileInfo.size() <= 300)) &&
+             data.roleLabel is string && data.roleLabel.size() >= 2 && data.roleLabel.size() <= 60 &&
+             data.permissions is list && data.permissions.size() >= 1 && data.permissions.size() <= 12 &&
+             data.permissions.hasOnly([
+               'MONETIZATION', 'VIDEO', 'USER', 'COMMENT', 'REPORT', 'PAYMENT',
+               'CHANNEL', 'SUPPORT', 'CONTENT_MODERATION', 'NOTIFICATION', 'ANALYTICS', 'SECURITY_MONITORING'
+             ]) &&
+             data.status in ['invited', 'pending', 'active', 'suspended', 'blocked'] &&
+             data.assignedByUid is string && data.assignedByUid.size() >= 1 && data.assignedByUid.size() <= 128 &&
+             (!('invitationId' in data) || data.invitationId == null || (data.invitationId is string && data.invitationId.size() <= 128)) &&
+             data.invitationAccepted is bool &&
+             data.emailVerified is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminInvitation(data) {
+      return data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 160 &&
+             data.targetEmail != 'skbossvai281@gmail.com' &&
+             (!('targetUid' in data) || data.targetUid == null || (data.targetUid is string && data.targetUid.size() <= 128 && data.targetUid != 'uknUIE6M36UuHcqNyb0GCuAzurx1')) &&
+             data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 80 &&
+             (!('profileInfo' in data) || data.profileInfo == null || (data.profileInfo is string && data.profileInfo.size() <= 300)) &&
+             data.roleLabel is string && data.roleLabel.size() >= 2 && data.roleLabel.size() <= 60 &&
+             data.permissions is list && data.permissions.size() >= 1 && data.permissions.size() <= 12 &&
+             data.permissions.hasOnly([
+               'MONETIZATION', 'VIDEO', 'USER', 'COMMENT', 'REPORT', 'PAYMENT',
+               'CHANNEL', 'SUPPORT', 'CONTENT_MODERATION', 'NOTIFICATION', 'ANALYTICS', 'SECURITY_MONITORING'
+             ]) &&
+             data.status in ['pending', 'accepted', 'revoked'] &&
+             data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminSession(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             data.adminEmail is string && data.adminEmail.size() <= 160 &&
+             data.sessionId is string && data.sessionId.size() >= 4 && data.sessionId.size() <= 128 &&
+             data.deviceId is string && data.deviceId.size() >= 4 && data.deviceId.size() <= 128 &&
+             data.deviceType in ['Android Device', 'iOS', 'Windows', 'Laptop', 'Desktop', 'Other'] &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+             data.ipAddress is string && data.ipAddress.size() >= 1 && data.ipAddress.size() <= 64 &&
+             data.networkType is string && data.networkType.size() >= 1 && data.networkType.size() <= 40 &&
+             data.active is bool &&
+             data.revokedByOwner is bool &&
+             data.isUnfamiliarDevice is bool &&
+             isValidTimestamp(data.loginAt) &&
+             isValidTimestamp(data.lastSeenAt);
+    }
+
+    function isValidAdminLoginEvent(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             data.adminEmail is string && data.adminEmail.size() <= 160 &&
+             data.sessionId is string && data.sessionId.size() <= 128 &&
+             data.deviceId is string && data.deviceId.size() >= 4 && data.deviceId.size() <= 128 &&
+             data.deviceType in ['Android Device', 'iOS', 'Windows', 'Laptop', 'Desktop', 'Other'] &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+             data.ipAddress is string && data.ipAddress.size() >= 1 && data.ipAddress.size() <= 64 &&
+             data.loginStatus in ['success', 'failed', 'blocked', 'unverified_email'] &&
+             (!('failureReason' in data) || data.failureReason == null || (data.failureReason is string && data.failureReason.size() <= 200)) &&
+             data.isUnfamiliarDevice is bool &&
+             isValidTimestamp(data.timestamp);
+    }
+
+    function isValidAdminActivityLog(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             data.adminEmail is string && data.adminEmail.size() <= 160 &&
+             data.sessionId is string && data.sessionId.size() <= 128 &&
+             data.deviceId is string && data.deviceId.size() >= 4 && data.deviceId.size() <= 128 &&
+             data.deviceType in ['Android Device', 'iOS', 'Windows', 'Laptop', 'Desktop', 'Other'] &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+             data.pageOpened is string && data.pageOpened.size() >= 1 && data.pageOpened.size() <= 80 &&
+             data.actionUsed is string && data.actionUsed.size() >= 1 && data.actionUsed.size() <= 80 &&
+             data.permissionUsed is string && data.permissionUsed.size() <= 60 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 300 &&
+             isValidTimestamp(data.timestamp);
+    }
+
+    function isValidSecurityAlert(data) {
+      return data.alertType is string && data.alertType.size() >= 2 && data.alertType.size() <= 60 &&
+             data.severity in ['low', 'medium', 'high', 'critical'] &&
+             data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+             data.targetEmail is string && data.targetEmail.size() <= 160 &&
+             (!('deviceId' in data) || data.deviceId == null || (data.deviceId is string && data.deviceId.size() <= 128)) &&
+             (!('deviceType' in data) || data.deviceType == null || (data.deviceType is string && data.deviceType.size() <= 40)) &&
+             (!('deviceName' in data) || data.deviceName == null || (data.deviceName is string && data.deviceName.size() <= 120)) &&
+             data.message is string && data.message.size() >= 2 && data.message.size() <= 300 &&
+             data.resolved is bool &&
+             (!('resolvedByUid' in data) || data.resolvedByUid == null || (data.resolvedByUid is string && data.resolvedByUid.size() <= 128)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             (!('ticketCategory' in data) || data.ticketCategory in ['support', 'complaint', 'contact', 'feedback', 'bug_report']) &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 2 && data.message.size() <= 1000 &&
+             data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+             (!('adminReply' in data) || data.adminReply == null || (data.adminReply is string && data.adminReply.size() <= 1000)) &&
+             (!('handledByUid' in data) || data.handledByUid == null || (data.handledByUid is string && data.handledByUid.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 80 &&
+             data.amountCents is int && data.amountCents >= 0 &&
+             data.payoutMethod is string && data.payoutMethod.size() >= 2 && data.payoutMethod.size() <= 120 &&
+             data.status in ['pending', 'processing', 'paid', 'hold'] &&
+             (!('processedByUid' in data) || data.processedByUid == null || (data.processedByUid is string && data.processedByUid.size() <= 128)) &&
+             (!('referenceNote' in data) || data.referenceNote == null || (data.referenceNote is string && data.referenceNote.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformSetting(data) {
+      return data.uploadsEnabled is bool &&
+             data.monetizationEnabled is bool &&
+             data.minSubscribersForMonetization is int && data.minSubscribersForMonetization >= 0 &&
+             data.minViewsForMonetization is int && data.minViewsForMonetization >= 0 &&
+             (!('appName' in data) || (data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60)) &&
+             isOptionalSafeHttpsUrl(data, 'appLogoUrl', 1000) &&
+             (!('appIconLabel' in data) || (data.appIconLabel is string && data.appIconLabel.size() <= 80)) &&
+             (!('appDescription' in data) || (data.appDescription is string && data.appDescription.size() <= 500)) &&
+             (!('privacyPolicyText' in data) || data.privacyPolicyText == null || (data.privacyPolicyText is string && data.privacyPolicyText.size() <= 3000)) &&
+             (!('termsConditionsText' in data) || data.termsConditionsText == null || (data.termsConditionsText is string && data.termsConditionsText.size() <= 3000)) &&
+             (!('contactEmail' in data) || data.contactEmail == null || (data.contactEmail is string && data.contactEmail.size() <= 160)) &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('registrationEnabled' in data) || data.registrationEnabled is bool) &&
+             (!('maxVideoSizeMb' in data) || (data.maxVideoSizeMb is int && data.maxVideoSizeMb >= 1 && data.maxVideoSizeMb <= 5120)) &&
+             (!('maxVideoDurationSeconds' in data) || (data.maxVideoDurationSeconds is int && data.maxVideoDurationSeconds >= 10 && data.maxVideoDurationSeconds <= 43200)) &&
+             (!('defaultUserRole' in data) || data.defaultUserRole in ['user', 'creator']) &&
+             isOptionalSafeHttpsUrl(data, 'defaultAvatarUrl', 1000) &&
+             (!('adRevenueCents' in data) || (data.adRevenueCents is int && data.adRevenueCents >= 0)) &&
+             (!('announcementBanner' in data) || data.announcementBanner == null || (data.announcementBanner is string && data.announcementBanner.size() <= 300)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserDeviceSession(data, userId, deviceId) {
+      return data.userId == userId &&
+             data.deviceId == deviceId &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+             data.deviceType in ['Android Device', 'iOS', 'Windows', 'Laptop', 'Desktop', 'Other'] &&
+             data.osVersion is string && data.osVersion.size() >= 1 && data.osVersion.size() <= 40 &&
+             data.networkType is string && data.networkType.size() >= 1 && data.networkType.size() <= 40 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+             data.active is bool &&
+             data.revoked is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.lastSeenAt);
+    }
+
+    function isValidCrashReport(data, userId) {
+      return data.userId == userId &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 80 &&
+             data.errorType is string && data.errorType.size() >= 1 && data.errorType.size() <= 80 &&
+             data.sanitizedMessage is string && data.sanitizedMessage.size() >= 1 && data.sanitizedMessage.size() <= 500 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+             data.lifecyclePhase is string && data.lifecyclePhase.size() >= 1 && data.lifecyclePhase.size() <= 40 &&
+             data.isFatal is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    // Single Main Owner Lock: write-once ownerUid, never transferable or deletable
+    match /ownerConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'main' && (isMainOwner() || isActiveAdmin());
+      allow create: if isMainOwner() &&
+                       configId == 'main' &&
+                       incoming().ownerUid == request.auth.uid &&
+                       isValidOwnerConfig(incoming());
+      allow update: if isMainOwner() &&
+                       configId == 'main' &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().ownerEmail == existing().ownerEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidOwnerConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        hasAdminPerm('USER') ||
+        hasAdminPerm('ANALYTICS') ||
+        hasAdminPerm('SUPPORT') ||
+        hasAdminPerm('SECURITY_MONITORING')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        hasAdminPerm('USER') ||
+        hasAdminPerm('ANALYTICS') ||
+        hasAdminPerm('SECURITY_MONITORING')
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'user' &&
+                       incoming().accountStatus == 'active' &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'username', 'role', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'phone', 'displayName', 'username', 'photoUrl', 'bio', 'channelId', 'role', 'accountStatus', 'recentSearches', 'savedVideoIds', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          (!('channelId' in incoming()) || incoming().channelId == null || incoming().channelId == request.auth.uid) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'phone', 'photoUrl', 'bio', 'channelId', 'recentSearches', 'savedVideoIds', 'updatedAt'])) ||
+                         (hasAdminPerm('USER') &&
+                          !isMainOwner() &&
+                          !isProtectedOwnerUid(userId) &&
+                          userId != request.auth.uid &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'phone', 'bio', 'photoUrl', 'accountStatus', 'updatedAt'])) ||
+                         (isMainOwner() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'accountStatus', 'displayName', 'username', 'phone', 'bio', 'photoUrl', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && !isProtectedOwnerUid(userId) && (
+        request.auth.uid == userId ||
+        hasAdminPerm('USER') ||
+        (isMainOwner() && userId != request.auth.uid)
+      );
+
+      match /subscriptions/{creatorUid} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(creatorUid) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(creatorUid) &&
+                         request.auth.uid == userId &&
+                         creatorUid != userId &&
+                         incoming().subscriberUid == userId &&
+                         incoming().creatorUid == creatorUid &&
+                         incoming().keys().hasAll(['subscriberUid', 'creatorUid', 'creatorName', 'notificationsEnabled', 'createdAt']) &&
+                         incoming().keys().hasOnly(['subscriberUid', 'creatorUid', 'creatorName', 'creatorAvatarUrl', 'notificationsEnabled', 'createdAt']) &&
+                         isValidSubscription(incoming()) &&
+                         exists(/databases/$(database)/documents/creatorChannels/$(creatorUid));
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(creatorUid) &&
+                         request.auth.uid == userId &&
+                         isValidSubscription(incoming()) &&
+                         incoming().subscriberUid == existing().subscriberUid &&
+                         incoming().creatorUid == existing().creatorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['notificationsEnabled']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(creatorUid) && request.auth.uid == userId;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(notificationId) &&
+                         incoming().keys().hasAll(['actorUid', 'actorName', 'type', 'title', 'body', 'isRead', 'createdAt']) &&
+                         incoming().keys().hasOnly(['actorUid', 'actorName', 'type', 'title', 'body', 'targetVideoId', 'targetChannelUid', 'isRead', 'createdAt']) &&
+                         isValidNotification(incoming()) && (
+                           incoming().actorUid == request.auth.uid ||
+                           hasAdminPerm('NOTIFICATION') ||
+                           hasAdminPerm('SECURITY_MONITORING')
+                         );
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(notificationId) &&
+                         request.auth.uid == userId &&
+                         isValidNotification(incoming()) &&
+                         incoming().actorUid == existing().actorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && request.auth.uid == userId;
+      }
+
+      match /deviceSessions/{deviceId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('SECURITY_MONITORING')
+        );
+        allow list: if isSignedIn() && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('SECURITY_MONITORING')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(deviceId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'deviceId', 'deviceName', 'deviceType', 'osVersion', 'networkType', 'appVersion', 'active', 'revoked', 'createdAt', 'lastSeenAt']) &&
+                         incoming().keys().hasOnly(['userId', 'deviceId', 'deviceName', 'deviceType', 'osVersion', 'networkType', 'appVersion', 'active', 'revoked', 'createdAt', 'lastSeenAt']) &&
+                         isValidUserDeviceSession(incoming(), userId, deviceId);
+        allow update: if resource != null &&
+                         isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(deviceId) && (
+                           request.auth.uid == userId ||
+                           hasAdminPerm('SECURITY_MONITORING')
+                         ) &&
+                         isValidUserDeviceSession(incoming(), userId, deviceId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'networkType', 'appVersion', 'active', 'revoked', 'lastSeenAt']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('SECURITY_MONITORING')
+        );
+      }
+
+      match /crashReports/{reportId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('SECURITY_MONITORING')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(reportId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'source', 'errorType', 'sanitizedMessage', 'appVersion', 'lifecyclePhase', 'isFatal', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'source', 'errorType', 'sanitizedMessage', 'appVersion', 'lifecyclePhase', 'isFatal', 'createdAt']) &&
+                         isValidCrashReport(incoming(), userId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(reportId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('SECURITY_MONITORING')
+        );
+      }
+    }
+
+    match /creatorChannels/{channelId} {
+      allow get: if isSignedIn() && isValidId(channelId) && (
+        resource == null ||
+        existing().status == 'active' ||
+        existing().ownerUid == request.auth.uid ||
+        hasAnyAdminPerm(['CHANNEL', 'CONTENT_MODERATION', 'ANALYTICS'])
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'active' ||
+        resource.data.ownerUid == request.auth.uid ||
+        hasAnyAdminPerm(['CHANNEL', 'CONTENT_MODERATION', 'ANALYTICS'])
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(channelId) &&
+                       channelId == request.auth.uid &&
+                       incoming().ownerUid == request.auth.uid &&
+                       (!('userId' in incoming()) || incoming().userId == request.auth.uid) &&
+                       incoming().subscriberCount == 0 &&
+                       (!('subscribers' in incoming()) || incoming().subscribers == 0) &&
+                       incoming().totalViews == 0 &&
+                       incoming().videoCount == 0 &&
+                       (!('totalVideos' in incoming()) || incoming().totalVideos == 0) &&
+                       incoming().isVerified == false &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll(['ownerUid', 'channelName', 'handle', 'subscriberCount', 'totalViews', 'videoCount', 'isVerified', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'ownerUid', 'channelName', 'username', 'handle', 'description', 'avatarUrl', 'profilePhoto', 'bannerUrl', 'coverPhoto', 'category', 'subscribers', 'subscriberCount', 'totalViews', 'totalVideos', 'videoCount', 'isVerified', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidCreatorChannel(incoming());
+
+      allow update: if resource != null &&
+                       isSignedIn() &&
+                       isValidId(channelId) &&
+                       isValidCreatorChannel(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         hasAnyAdminPerm(['CHANNEL', 'CONTENT_MODERATION']) ||
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().isVerified == existing().isVerified &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'channelName', 'username', 'handle', 'description', 'avatarUrl', 'profilePhoto', 'bannerUrl', 'coverPhoto', 'category', 'videoCount', 'totalVideos', 'updatedAt'])) ||
+                         ((incoming().diff(existing()).affectedKeys().hasOnly(['subscriberCount']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['subscriberCount', 'subscribers'])) &&
+                          (incoming().subscriberCount == existing().subscriberCount + 1 ||
+                           incoming().subscriberCount == existing().subscriberCount - 1) &&
+                          (!('subscribers' in incoming()) || incoming().subscribers == incoming().subscriberCount)) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['totalViews']) &&
+                          incoming().totalViews == existing().totalViews + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(channelId) && resource != null && (
+        (existing().ownerUid == request.auth.uid && !isProtectedOwnerUid(existing().ownerUid)) ||
+        hasAdminPerm('CHANNEL')
+      );
+
+      match /followers/{followerUid} {
+        allow get: if isSignedIn() && isValidId(channelId) && isValidId(followerUid);
+        allow list: if isSignedIn() && isValidId(channelId);
+        allow create: if isSignedIn() &&
+                         isValidId(channelId) &&
+                         isValidId(followerUid) &&
+                         request.auth.uid == followerUid &&
+                         followerUid != channelId &&
+                         incoming().creatorUid == channelId &&
+                         incoming().followerUid == request.auth.uid &&
+                         incoming().followerName is string && incoming().followerName.size() >= 1 && incoming().followerName.size() <= 80 &&
+                         isOptionalSafeHttpsUrl(incoming(), 'followerAvatarUrl', 500) &&
+                         incoming().keys().hasAll(['creatorUid', 'followerUid', 'followerName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['creatorUid', 'followerUid', 'followerName', 'followerAvatarUrl', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/creatorChannels/$(channelId));
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(followerUid) && request.auth.uid == followerUid;
+      }
+    }
+
+    // Atomic Unique @Username Registry (1 Handle -> 1 Channel)
+    match /channelHandles/{handleId} {
+      allow get: if isSignedIn() && isValidId(handleId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(handleId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().channelId == request.auth.uid &&
+                       incoming().keys().hasAll(['channelId', 'ownerUid', 'username', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['channelId', 'ownerUid', 'username', 'createdAt', 'updatedAt']) &&
+                       isValidChannelHandle(incoming(), handleId) &&
+                       !exists(/databases/$(database)/documents/channelHandles/$(handleId));
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(handleId) && resource != null && (
+        existing().ownerUid == request.auth.uid ||
+        hasAdminPerm('CHANNEL') ||
+        isMainOwner()
+      );
+    }
+
+    match /videos/{videoId} {
+      allow get: if isSignedIn() && isValidId(videoId) && (
+        resource == null ||
+        (existing().visibility == 'public' && existing().status == 'active') ||
+        existing().ownerUid == request.auth.uid ||
+        hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION', 'ANALYTICS'])
+      );
+      allow list: if isSignedIn() && (
+        (resource.data.visibility == 'public' && resource.data.status == 'active') ||
+        resource.data.ownerUid == request.auth.uid ||
+        hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION', 'ANALYTICS'])
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(videoId) &&
+                       isValidVideoCreate(incoming(), videoId) && (
+                         exists(/databases/$(database)/documents/creatorChannels/$(request.auth.uid)) ||
+                         exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+                         hasAdminPerm('VIDEO')
+                       );
+
+      allow update: if resource != null &&
+                       isSignedIn() &&
+                       isValidId(videoId) && (
+                         isValidVideoCounterUpdate() || (
+                           incoming().ownerUid == existing().ownerUid &&
+                           incoming().createdAt == existing().createdAt && (
+                             (existing().ownerUid == request.auth.uid &&
+                              existing().status == 'active' &&
+                              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'caption', 'thumbnailUrl', 'subtitleUrl', 'category', 'tags', 'visibility', 'musicTitle', 'processingStatus', 'updatedAt'])) ||
+                             hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION'])
+                           ) &&
+                           isValidVideo(incoming())
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(videoId) && resource != null && (
+        existing().ownerUid == request.auth.uid ||
+        hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION'])
+      );
+
+      match /views/{viewerUid} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(viewerUid) && (
+          request.auth.uid == viewerUid ||
+          get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid == request.auth.uid ||
+          hasAdminPerm('ANALYTICS')
+        );
+        allow list: if isSignedIn() && isValidId(videoId) && (
+          get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid == request.auth.uid ||
+          hasAdminPerm('ANALYTICS')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(videoId) &&
+                         isValidId(viewerUid) &&
+                         request.auth.uid == viewerUid &&
+                         incoming().keys().hasAll(['videoId', 'viewerUid', 'ownerUid', 'watchDurationMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'viewerUid', 'ownerUid', 'watchDurationMs', 'videoDurationMs', 'createdAt']) &&
+                         isValidVideoView(incoming(), videoId, viewerUid) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.status == 'active' &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid != request.auth.uid &&
+                         incoming().ownerUid == get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid;
+        allow update, delete: if false;
+      }
+
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION', 'ANALYTICS'])
+        );
+        allow list: if isSignedIn() && isValidId(videoId) && (
+          resource.data.userId == request.auth.uid ||
+          hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION', 'ANALYTICS'])
+        );
+        allow create, update: if isSignedIn() &&
+                                 isValidId(videoId) &&
+                                 isValidId(userId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().keys().hasAll(['userId', 'reaction', 'createdAt']) &&
+                                 incoming().keys().hasOnly(['videoId', 'userId', 'reaction', 'createdAt']) &&
+                                 isValidVideoLike(incoming()) &&
+                                 exists(/databases/$(database)/documents/videos/$(videoId));
+        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAnyAdminPerm(['VIDEO', 'CONTENT_MODERATION'])
+        );
+      }
+
+      match /shares/{shareUserId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(shareUserId) && (
+          request.auth.uid == shareUserId ||
+          get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid == request.auth.uid ||
+          hasAdminPerm('ANALYTICS')
+        );
+        allow list: if isSignedIn() && isValidId(videoId) && (
+          get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid == request.auth.uid ||
+          hasAdminPerm('ANALYTICS')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(videoId) &&
+                         isValidId(shareUserId) &&
+                         request.auth.uid == shareUserId &&
+                         incoming().keys().hasAll(['videoId', 'userId', 'shareChannel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'userId', 'shareChannel', 'createdAt']) &&
+                         isValidVideoShare(incoming(), videoId, shareUserId) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.status == 'active';
+        allow update, delete: if false;
+      }
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId);
+        allow list: if isSignedIn() && isValidId(videoId) && (
+          resource.data.status == 'active' ||
+          hasAdminPerm('COMMENT') ||
+          hasAdminPerm('CONTENT_MODERATION')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(videoId) &&
+                         isValidId(commentId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().status == 'active' &&
+                         incoming().keys().hasAll(['authorUid', 'authorName', 'text', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'authorUid', 'authorName', 'authorAvatarUrl', 'text', 'parentCommentId', 'edited', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId));
+        allow update: if isSignedIn() &&
+                         isValidId(videoId) &&
+                         isValidId(commentId) &&
+                         isValidComment(incoming()) &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt && (
+                           hasAdminPerm('COMMENT') ||
+                           hasAdminPerm('CONTENT_MODERATION') ||
+                           (existing().authorUid == request.auth.uid &&
+                            incoming().status == existing().status &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'updatedAt']))
+                         );
+        allow delete: if isSignedIn() &&
+                         isValidId(videoId) &&
+                         isValidId(commentId) &&
+                         resource != null && (
+                           existing().authorUid == request.auth.uid ||
+                           get(/databases/$(database)/documents/videos/$(videoId)).data.ownerUid == request.auth.uid ||
+                           hasAdminPerm('COMMENT') ||
+                           hasAdminPerm('CONTENT_MODERATION')
+                         );
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && resource != null && (
+        existing().reporterUid == request.auth.uid ||
+        hasAdminPerm('REPORT') ||
+        hasAdminPerm('CONTENT_MODERATION')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterUid == request.auth.uid ||
+        hasAdminPerm('REPORT') ||
+        hasAdminPerm('CONTENT_MODERATION')
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'parentVideoId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidReport(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       (hasAdminPerm('REPORT') || hasAdminPerm('CONTENT_MODERATION')) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(reportId) && (hasAdminPerm('REPORT') || hasAdminPerm('CONTENT_MODERATION'));
+    }
+
+    match /monetization/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        hasAdminPerm('MONETIZATION') ||
+        hasAdminPerm('PAYMENT') ||
+        hasAdminPerm('ANALYTICS')
+      );
+      allow list: if hasAdminPerm('MONETIZATION') || hasAdminPerm('PAYMENT') || hasAdminPerm('ANALYTICS');
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().estimatedEarningsCents == 0 &&
+                       incoming().keys().hasAll(['userId', 'channelName', 'status', 'estimatedEarningsCents', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'channelName', 'status', 'estimatedEarningsCents', 'payoutMethod', 'reviewNote', 'createdAt', 'updatedAt']) &&
+                       isValidMonetization(incoming()) &&
+                       exists(/databases/$(database)/documents/creatorChannels/$(userId)) &&
+                       get(/databases/$(database)/documents/creatorChannels/$(userId)).data.subscriberCount >= 1 &&
+                       get(/databases/$(database)/documents/creatorChannels/$(userId)).data.totalViews >= 5;
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       hasAdminPerm('MONETIZATION') &&
+                       isValidMonetization(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'estimatedEarningsCents', 'reviewNote', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isMainOwner());
+    }
+
+    match /paymentRecords/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        resource == null ||
+        existing().userId == request.auth.uid ||
+        hasAdminPerm('PAYMENT') ||
+        hasAdminPerm('ANALYTICS')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        hasAdminPerm('PAYMENT') ||
+        hasAdminPerm('ANALYTICS')
+      );
+      allow create: if hasAdminPerm('PAYMENT') &&
+                       isValidId(paymentId) &&
+                       incoming().processedByUid == request.auth.uid &&
+                       isValidPaymentRecord(incoming());
+      allow update: if hasAdminPerm('PAYMENT') &&
+                       isValidId(paymentId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().processedByUid == request.auth.uid &&
+                       isValidPaymentRecord(incoming());
+      allow delete: if isMainOwner() && isValidId(paymentId);
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (
+        resource == null ||
+        existing().userId == request.auth.uid ||
+        hasAdminPerm('SUPPORT')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        hasAdminPerm('SUPPORT')
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       (!('adminReply' in incoming()) || incoming().adminReply == null) &&
+                       (!('handledByUid' in incoming()) || incoming().handledByUid == null) &&
+                       isValidSupportTicket(incoming());
+      allow update: if hasAdminPerm('SUPPORT') &&
+                       isValidId(ticketId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().handledByUid == request.auth.uid &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'handledByUid', 'updatedAt']);
+      allow delete: if isMainOwner() && isValidId(ticketId);
+    }
+
+    // Strict Single Main Owner Control over Admins (zero self-promotion, zero second owner)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (
+        request.auth.uid == adminUid ||
+        isMainOwner() ||
+        hasAdminPerm('SECURITY_MONITORING')
+      );
+      allow list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow create: if isMainOwner() &&
+                       isValidId(adminUid) &&
+                       adminUid != request.auth.uid &&
+                       incoming().userId == adminUid &&
+                       incoming().assignedByUid == request.auth.uid &&
+                       isValidAdminRecord(incoming());
+      allow update: if isSignedIn() && isValidId(adminUid) && isValidAdminRecord(incoming()) && (
+        (isMainOwner() &&
+         adminUid != request.auth.uid &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().assignedByUid == request.auth.uid) ||
+        (request.auth.uid == adminUid &&
+         existing().status in ['invited', 'pending'] &&
+         ('email_verified' in request.auth.token) &&
+         request.auth.token.email_verified == true &&
+         ('email' in request.auth.token) &&
+         request.auth.token.email == existing().email &&
+         incoming().status == 'active' &&
+         incoming().invitationAccepted == true &&
+         incoming().emailVerified == true &&
+         incoming().userId == existing().userId &&
+         incoming().email == existing().email &&
+         incoming().name == existing().name &&
+         incoming().roleLabel == existing().roleLabel &&
+         incoming().permissions == existing().permissions &&
+         incoming().assignedByUid == existing().assignedByUid &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['invitationAccepted', 'emailVerified', 'status', 'updatedAt']))
+      );
+      allow delete: if isMainOwner() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    match /adminInvitations/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        isMainOwner() ||
+        (('email' in request.auth.token) && resource != null && existing().targetEmail == request.auth.token.email)
+      );
+      allow list: if isMainOwner() || (
+        isSignedIn() && ('email' in request.auth.token) && resource.data.targetEmail == request.auth.token.email
+      );
+      allow create: if isMainOwner() &&
+                       isValidId(inviteId) &&
+                       incoming().invitedByUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       isValidAdminInvitation(incoming());
+      allow update: if isSignedIn() && isValidId(inviteId) && isValidAdminInvitation(incoming()) && (
+        (isMainOwner() &&
+         incoming().invitedByUid == existing().invitedByUid &&
+         incoming().createdAt == existing().createdAt) ||
+        (existing().status == 'pending' &&
+         ('email_verified' in request.auth.token) &&
+         request.auth.token.email_verified == true &&
+         ('email' in request.auth.token) &&
+         request.auth.token.email == existing().targetEmail &&
+         incoming().status == 'accepted' &&
+         incoming().targetUid == request.auth.uid &&
+         incoming().targetEmail == existing().targetEmail &&
+         incoming().permissions == existing().permissions &&
+         incoming().invitedByUid == existing().invitedByUid &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'targetUid', 'updatedAt']))
+      );
+      allow delete: if isMainOwner() && isValidId(inviteId);
+    }
+
+    match /adminSessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && (
+        resource == null ||
+        existing().adminUid == request.auth.uid ||
+        isMainOwner() ||
+        hasAdminPerm('SECURITY_MONITORING')
+      );
+      allow list: if isMainOwner() ||
+                     hasAdminPerm('SECURITY_MONITORING') ||
+                     (isSignedIn() && resource.data.adminUid == request.auth.uid);
+      allow create: if isAnyAdminOrOwner() &&
+                       isValidId(sessionId) &&
+                       incoming().adminUid == request.auth.uid &&
+                       incoming().sessionId == sessionId &&
+                       incoming().revokedByOwner == false &&
+                       isValidAdminSession(incoming());
+      allow update: if isSignedIn() && isValidId(sessionId) && isValidAdminSession(incoming()) && (
+        (isAnyAdminOrOwner() &&
+         existing().adminUid == request.auth.uid &&
+         existing().revokedByOwner == false &&
+         incoming().revokedByOwner == false &&
+         incoming().adminUid == existing().adminUid &&
+         incoming().sessionId == existing().sessionId &&
+         incoming().loginAt == existing().loginAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'lastSeenAt'])) ||
+        (isMainOwner() &&
+         incoming().adminUid == existing().adminUid &&
+         incoming().sessionId == existing().sessionId &&
+         incoming().loginAt == existing().loginAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'revokedByOwner', 'lastSeenAt']))
+      );
+      allow delete: if false;
+    }
+
+    match /adminLoginHistory/{logId} {
+      allow get, list: if isMainOwner() ||
+                           hasAdminPerm('SECURITY_MONITORING') ||
+                           (isSignedIn() && resource.data.adminUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().adminUid == request.auth.uid &&
+                       isValidAdminLoginEvent(incoming());
+      allow update, delete: if false;
+    }
+
+    match /adminActivityLogs/{logId} {
+      allow get, list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow create: if isAnyAdminOrOwner() &&
+                       isValidId(logId) &&
+                       incoming().adminUid == request.auth.uid &&
+                       isValidAdminActivityLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /securityAlerts/{alertId} {
+      allow get, list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow create: if isSignedIn() &&
+                       isValidId(alertId) &&
+                       incoming().resolved == false &&
+                       (!('resolvedByUid' in incoming()) || incoming().resolvedByUid == null) &&
+                       isValidSecurityAlert(incoming()) &&
+                       (incoming().targetUid == request.auth.uid || isAnyAdminOrOwner());
+      allow update: if (isMainOwner() || hasAdminPerm('SECURITY_MONITORING')) &&
+                       isValidId(alertId) &&
+                       isValidSecurityAlert(incoming()) &&
+                       incoming().alertType == existing().alertType &&
+                       incoming().targetUid == existing().targetUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().resolvedByUid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'resolvedByUid']);
+      allow delete: if false;
+    }
+
+    // Global platform & security settings controlled strictly by Main Owner
+    match /settings/{settingId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isMainOwner() && isValidId(settingId) && isValidPlatformSetting(incoming());
+      allow delete: if isMainOwner() && isValidId(settingId);
+    }
+
+    // Community & Featured Posts managed by creators and CONTENT_MODERATION admins
+    match /posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (
+        resource == null ||
+        existing().status == 'active' ||
+        existing().ownerUid == request.auth.uid ||
+        hasAdminPerm('CONTENT_MODERATION') ||
+        hasAdminPerm('VIDEO') ||
+        hasAdminPerm('ANALYTICS')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'active' ||
+        resource.data.ownerUid == request.auth.uid ||
+        hasAdminPerm('CONTENT_MODERATION') ||
+        hasAdminPerm('VIDEO') ||
+        hasAdminPerm('ANALYTICS')
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().sharesCount == 0 &&
+                       incoming().status == 'active' &&
+                       (incoming().featured == false || hasAdminPerm('CONTENT_MODERATION') || hasAdminPerm('VIDEO') || isMainOwner()) &&
+                       incoming().keys().hasAll(['ownerUid', 'authorName', 'caption', 'category', 'likesCount', 'commentsCount', 'sharesCount', 'featured', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'publicUserId', 'authorName', 'authorAvatarUrl', 'caption', 'imageUrl', 'hashtags', 'mediaType', 'fileSizeBytes', 'mimeType', 'category', 'likesCount', 'commentsCount', 'sharesCount', 'featured', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidPost(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidPost(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         hasAdminPerm('CONTENT_MODERATION') ||
+                         hasAdminPerm('VIDEO') ||
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'imageUrl', 'category', 'updatedAt'])) ||
+                         (existing().status == 'active' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount']) &&
+                          incoming().likesCount <= existing().likesCount + 1 &&
+                          incoming().likesCount >= existing().likesCount - 1 &&
+                          incoming().commentsCount <= existing().commentsCount + 1 &&
+                          incoming().commentsCount >= existing().commentsCount - 1 &&
+                          incoming().sharesCount <= existing().sharesCount + 1 &&
+                          incoming().sharesCount >= existing().sharesCount)
+                       );
+      allow delete: if isSignedIn() && isValidId(postId) && resource != null && (
+        existing().ownerUid == request.auth.uid ||
+        hasAdminPerm('CONTENT_MODERATION') ||
+        hasAdminPerm('VIDEO') ||
+        isMainOwner()
+      );
+
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('CONTENT_MODERATION') ||
+          hasAdminPerm('VIDEO') ||
+          hasAdminPerm('ANALYTICS') ||
+          isMainOwner()
+        );
+        allow list: if isSignedIn() && isValidId(postId) && (
+          resource.data.userId == request.auth.uid ||
+          hasAdminPerm('CONTENT_MODERATION') ||
+          hasAdminPerm('VIDEO') ||
+          hasAdminPerm('ANALYTICS') ||
+          isMainOwner()
+        );
+        allow create, update: if isSignedIn() &&
+                                 isValidId(postId) &&
+                                 isValidId(userId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().userId == request.auth.uid &&
+                                 isValidVideoLike(incoming());
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(userId) && (
+          request.auth.uid == userId ||
+          hasAdminPerm('CONTENT_MODERATION') ||
+          hasAdminPerm('VIDEO') ||
+          isMainOwner()
+        );
+      }
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+        allow list: if isSignedIn() && isValidId(postId) && (
+          resource.data.status == 'active' ||
+          hasAdminPerm('COMMENT') ||
+          hasAdminPerm('CONTENT_MODERATION')
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().status == 'active' &&
+                         incoming().keys().hasAll(['authorUid', 'authorName', 'text', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'authorUid', 'authorName', 'authorAvatarUrl', 'text', 'parentCommentId', 'edited', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         isValidComment(incoming()) &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt && (
+                           hasAdminPerm('COMMENT') ||
+                           hasAdminPerm('CONTENT_MODERATION') ||
+                           (existing().authorUid == request.auth.uid &&
+                            incoming().status == existing().status &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'updatedAt']))
+                         );
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         resource != null && (
+                           existing().authorUid == request.auth.uid ||
+                           get(/databases/$(database)/documents/posts/$(postId)).data.ownerUid == request.auth.uid ||
+                           hasAdminPerm('COMMENT') ||
+                           hasAdminPerm('CONTENT_MODERATION') ||
+                           isMainOwner()
+                         );
+      }
+    }
+
+    // Dynamic Content Categories managed by CONTENT_MODERATION / VIDEO admins & Main Owner
+    match /categories/{categoryId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() &&
+                               isValidId(categoryId) &&
+                               (hasAdminPerm('CONTENT_MODERATION') || hasAdminPerm('VIDEO') || isMainOwner()) &&
+                               isValidCategoryItem(incoming());
+      allow delete: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       (hasAdminPerm('CONTENT_MODERATION') || hasAdminPerm('VIDEO') || isMainOwner());
+    }
+
+    // Help Center FAQs managed by SUPPORT admins & Main Owner
+    match /faqs/{faqId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() &&
+                               isValidId(faqId) &&
+                               (hasAdminPerm('SUPPORT') || isMainOwner()) &&
+                               isValidFaqItem(incoming());
+      allow delete: if isSignedIn() &&
+                       isValidId(faqId) &&
+                       (hasAdminPerm('SUPPORT') || isMainOwner());
+    }
+
+    // Notification Campaign History
+    match /notificationCampaigns/{campaignId} {
+      allow get, list: if hasAdminPerm('NOTIFICATION') || hasAdminPerm('ANALYTICS') || isMainOwner();
+      allow create: if (hasAdminPerm('NOTIFICATION') || isMainOwner()) &&
+                       isValidId(campaignId) &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidNotificationCampaign(incoming());
+      allow update, delete: if false;
+    }
+
+    // Immutable admin audit log
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow create: if isAnyAdminOrOwner() &&
+                       isValidId(logId) &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidAdminAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Server-enforced AI & API Rate Limiting + Anti-Replay Nonces (Cloud Functions Admin SDK only)
+    match /aiRateLimits/{uid} {
+      allow read, write: if false;
+    }
+
+    match /apiRateLimits/{limitId} {
+      allow read, write: if false;
+    }
+
+    match /replayNonces/{nonceId} {
+      allow read, write: if false;
+    }
+
+    // Immutable Server-written AI Security & Injection Audit Logs
+    match /aiAuditLogs/{logId} {
+      allow get, list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow write: if false;
+    }
+
+    // Verified Server-Side Security Backups (Main Owner read-only, Cloud Function write-only)
+    match /securityBackups/{backupId} {
+      allow get, list: if isMainOwner();
+      allow write: if false;
+    }
+
+    // Immutable User & Security Telemetry Events (Server write-only)
+    match /userSessions/{sessionId} {
+      allow get, list: if isSignedIn() && (
+        (resource != null && resource.data.userId == request.auth.uid) ||
+        isMainOwner() ||
+        hasAdminPerm('SECURITY_MONITORING')
+      );
+      allow write: if false;
+    }
+
+    match /securityEvents/{eventId} {
+      allow get, list: if isMainOwner() || hasAdminPerm('SECURITY_MONITORING');
+      allow write: if false;
+    }
+  }
+}

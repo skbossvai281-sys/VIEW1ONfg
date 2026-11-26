@@ -1,0 +1,128 @@
+name: Continuous Verification (Web, Android, Rules, Security)
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-web-functions-security:
+    name: Web Build, Version Sync & Security Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify multi-platform version sync
+        run: node scripts/version-manager.mjs check
+
+      - name: Run repository security hygiene scan
+        run: node scripts/security-check.mjs
+
+      - name: Run backend, web & dev-system automated tests
+        run: node --test functions/security.test.js web/watchFeed.test.mjs web/editor.test.mjs scripts/devSystem.test.mjs
+
+      - name: Install & Typecheck + Build Web (React + TypeScript)
+        working-directory: web
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN || 'view1on.firebaseapp.com' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID || 'view1on' }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET || 'view1on.firebasestorage.app' }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
+          VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+          VITE_RECAPTCHA_V3_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_V3_SITE_KEY }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint:tsc
+          npm run build
+
+  verify-android-and-firestore-rules:
+    name: Android Unit Tests & Firebase Rules Emulator
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Eclipse Temurin JDK 21
+        id: setup-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure JAVA_HOME and PATH for JDK 21
+        run: |
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Accept Android SDK Licenses & Ensure Compile Platform
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK_ROOT" ]; then
+            SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+            if [ -n "$SDKMANAGER" ]; then
+              yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0" >/dev/null 2>&1 || true
+            fi
+          fi
+
+      - name: Install Firebase CLI & Rules Unit Testing
+        run: |
+          npm install -g firebase-tools
+          npm install --no-save --prefix /tmp/ci-rules-deps @firebase/rules-unit-testing
+          COMBINED_NODE_PATH="/tmp/ci-rules-deps/node_modules:$(npm root -g)"
+          echo "NODE_PATH=$COMBINED_NODE_PATH" >> "$GITHUB_ENV"
+          NODE_PATH="$COMBINED_NODE_PATH" node -e 'console.log("Resolved:", require.resolve("@firebase/rules-unit-testing"))'
+
+      - name: Restore debug keystore & client env template for CI test build
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+
+      - name: Verify Shared JDK 21 & Run Firestore Emulator Rules + Android Unit Tests
+        run: |
+          export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export NODE_PATH="/tmp/ci-rules-deps/node_modules:$(npm root -g)"
+          java -version
+          firebase emulators:exec --only auth,firestore --project demo-no-project \
+            "set -e; echo '=== Running Firestore Rules Tests ==='; FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node --test firestore.test.js; echo '=== Running Android Unit Tests ==='; gradle :app:testDebugUnitTest -Dorg.gradle.java.home=\"$JAVA_HOME\" --no-configuration-cache --console=plain --stacktrace"
+
+      - name: Upload Android Unit Test Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-failure-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore

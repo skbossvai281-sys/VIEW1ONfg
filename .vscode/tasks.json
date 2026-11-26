@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Check Version Sync & Security Hygiene",
+      "type": "shell",
+      "command": "node scripts/version-manager.mjs check && node scripts/security-check.mjs"
+    },
+    {
+      "label": "2. Run All Node Tests (Functions, Web, Dev System)",
+      "type": "shell",
+      "command": "node --test functions/security.test.js web/watchFeed.test.mjs web/editor.test.mjs scripts/devSystem.test.mjs"
+    },
+    {
+      "label": "3. Build Web Production SPA",
+      "type": "shell",
+      "command": "npm --prefix web run build"
+    },
+    {
+      "label": "4. Run Android Debug Unit Tests",
+      "type": "shell",
+      "command": "gradle :app:testDebugUnitTest --no-configuration-cache"
+    },
+    {
+      "label": "5. Sync Version Bump (Patch)",
+      "type": "shell",
+      "command": "node scripts/version-manager.mjs bump patch --type='Bug Fix'"
+    }
+  ]
+}

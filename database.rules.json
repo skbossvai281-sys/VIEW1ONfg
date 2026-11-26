@@ -1,0 +1,158 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "ownerConfig": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || root.child('admins').child(auth.uid).child('status').val() == 'active')",
+      "main": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com')) && newData.exists() && newData.child('ownerUid').val() == auth.uid && (newData.child('ownerUid').val() == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || newData.child('ownerEmail').val() == 'skbossvai281@gmail.com') && newData.child('locked').val() == true && (!data.exists() || data.child('ownerUid').val() == auth.uid)",
+        ".validate": "newData.hasChildren(['ownerUid', 'ownerEmail', 'locked'])"
+      }
+    },
+    "users": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && (root.child('admins').child(auth.uid).child('permissions/USER').val() == true || root.child('admins').child(auth.uid).child('permissions/ANALYTICS').val() == true || root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true)))",
+      "$uid": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == $uid || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/USER').val() == true))",
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && ((auth.uid == $uid && (!newData.exists() || (!data.exists() && newData.child('role').val() == 'user' && newData.child('accountStatus').val() == 'active') || (data.exists() && newData.child('role').val() == data.child('role').val() && newData.child('accountStatus').val() == data.child('accountStatus').val()))) || ((auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid))) && $uid != auth.uid) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/USER').val() == true && $uid != auth.uid && $uid != 'uknUIE6M36UuHcqNyb0GCuAzurx1' && root.child('ownerConfig/main/ownerUid').val() != $uid && newData.child('role').val() == data.child('role').val()))",
+        ".validate": "!newData.exists() || (newData.child('role').isString() && (newData.child('role').val() == 'user' || newData.child('role').val() == 'admin') && newData.child('accountStatus').isString() && (newData.child('accountStatus').val() == 'active' || newData.child('accountStatus').val() == 'suspended' || newData.child('accountStatus').val() == 'blocked' || newData.child('accountStatus').val() == 'deleted') && (!newData.child('photoUrl').exists() || (newData.child('photoUrl').isString() && newData.child('photoUrl').val().matches(/^https:\\/\\//))))"
+      }
+    },
+    "admins": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$adminUid": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == $adminUid || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && $adminUid != auth.uid && $adminUid != 'uknUIE6M36UuHcqNyb0GCuAzurx1' && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com')) && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1')"
+      }
+    },
+    "adminInvitations": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)))",
+      "$inviteId": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.token.email == data.child('targetEmail').val() || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)))",
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (data.exists() && data.child('status').val() == 'pending' && auth.token.email_verified == true && auth.token.email == data.child('targetEmail').val() && newData.child('status').val() == 'accepted' && newData.child('targetEmail').val() == data.child('targetEmail').val()))"
+      }
+    },
+    "adminSessions": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$adminUid": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == $adminUid || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+        "$sessionId": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.exists() && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (auth.uid == $adminUid && root.child('admins').child(auth.uid).child('status').val() == 'active' && newData.child('revokedByOwner').val() == false && (!data.exists() || data.child('revokedByOwner').val() == false)))"
+        }
+      }
+    },
+    "adminLoginHistory": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$adminUid": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == $adminUid || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+        "$logId": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $adminUid && !data.exists() && newData.exists()"
+        }
+      }
+    },
+    "adminActivityLogs": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$logId": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && !data.exists() && newData.exists() && newData.child('adminUid').val() == auth.uid && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || root.child('admins').child(auth.uid).child('status').val() == 'active')"
+      }
+    },
+    "securityAlerts": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$alertId": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.exists() && ((!data.exists() && newData.child('resolved').val() == false && (newData.child('targetUid').val() == auth.uid || root.child('admins').child(auth.uid).child('status').val() == 'active' || auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)))) || (data.exists() && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))))",
+        ".validate": "newData.child('message').isString() && newData.child('message').val().length <= 300 && newData.child('severity').isString()"
+      }
+    },
+    "auditLogs": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || (root.child('admins').child(auth.uid).child('status').val() == 'active' && root.child('admins').child(auth.uid).child('permissions/SECURITY_MONITORING').val() == true))",
+      "$logId": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && !data.exists() && newData.exists() && newData.child('actorUid').val() == auth.uid && (auth.uid == 'uknUIE6M36UuHcqNyb0GCuAzurx1' || (auth.token.email_verified == true && auth.token.email == 'skbossvai281@gmail.com' && (!root.child('ownerConfig/main/ownerUid').exists() || root.child('ownerConfig/main/ownerUid').val() == auth.uid)) || root.child('admins').child(auth.uid).child('status').val() == 'active')",
+        ".validate": "newData.child('action').isString() && newData.child('action').val().length <= 80 && newData.child('summary').isString() && newData.child('summary').val().length <= 300"
+      }
+    },
+    "channels": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+      "$channelUid": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $channelUid && ((!data.exists() && (!newData.child('subscribers').exists() || newData.child('subscribers').val() == 0)) || (data.exists() && newData.child('userId').val() == data.child('userId').val() && (!newData.child('subscribers').exists() || newData.child('subscribers').val() == data.child('subscribers').val())))",
+        ".validate": "!newData.exists() || (newData.child('channelName').isString() && newData.child('channelName').val().length >= 2 && newData.child('channelName').val().length <= 80 && newData.child('username').isString() && newData.child('username').val().length >= 3 && newData.child('username').val().length <= 40 && (!newData.child('profilePhoto').exists() || newData.child('profilePhoto').val() == '' || (newData.child('profilePhoto').isString() && newData.child('profilePhoto').val().matches(/^https:\\/\\//))) && (!newData.child('coverPhoto').exists() || newData.child('coverPhoto').val() == '' || (newData.child('coverPhoto').isString() && newData.child('coverPhoto').val().matches(/^https:\\/\\//))) && (!newData.child('description').exists() || (newData.child('description').isString() && newData.child('description').val().length <= 500)))",
+        "subscribers": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && (newData.val() == data.val() + 1 || newData.val() == data.val() - 1)))"
+        }
+      }
+    },
+    "creatorChannels": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+      "$channelUid": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $channelUid && ((!data.exists() && (!newData.child('subscriberCount').exists() || newData.child('subscriberCount').val() == 0) && (!newData.child('subscribers').exists() || newData.child('subscribers').val() == 0)) || (data.exists() && (!newData.child('userId').exists() || !data.child('userId').exists() || newData.child('userId').val() == data.child('userId').val()) && (!newData.child('subscriberCount').exists() || !data.child('subscriberCount').exists() || newData.child('subscriberCount').val() == data.child('subscriberCount').val()) && (!newData.child('subscribers').exists() || !data.child('subscribers').exists() || newData.child('subscribers').val() == data.child('subscribers').val())))",
+        ".validate": "!newData.exists() || ((newData.hasChild('channelName') ? (newData.child('channelName').isString() && newData.child('channelName').val().length >= 2 && newData.child('channelName').val().length <= 80) : newData.hasChild('subscriberCount')) && (!newData.child('profilePhoto').exists() || newData.child('profilePhoto').val() == '' || (newData.child('profilePhoto').isString() && newData.child('profilePhoto').val().matches(/^https:\\/\\//))) && (!newData.child('coverPhoto').exists() || newData.child('coverPhoto').val() == '' || (newData.child('coverPhoto').isString() && newData.child('coverPhoto').val().matches(/^https:\\/\\//))) && (!newData.child('description').exists() || (newData.child('description').isString() && newData.child('description').val().length <= 500)))",
+        "subscriberCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && (newData.val() == data.val() + 1 || newData.val() == data.val() - 1)))"
+        }
+      }
+    },
+    "videos": {
+      ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+      "$videoId": {
+        ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && ((!data.exists() && newData.child('ownerUid').val() == auth.uid && newData.child('viewsCount').val() == 0 && newData.child('likesCount').val() == 0 && newData.child('dislikesCount').val() == 0 && newData.child('commentsCount').val() == 0 && (!newData.child('sharesCount').exists() || newData.child('sharesCount').val() == 0)) || (data.exists() && data.child('ownerUid').val() == auth.uid && (!newData.exists() || (newData.child('ownerUid').val() == data.child('ownerUid').val() && newData.child('viewsCount').val() == data.child('viewsCount').val() && newData.child('likesCount').val() == data.child('likesCount').val() && newData.child('dislikesCount').val() == data.child('dislikesCount').val() && newData.child('commentsCount').val() == data.child('commentsCount').val() && (!newData.child('sharesCount').exists() || !data.child('sharesCount').exists() || newData.child('sharesCount').val() == data.child('sharesCount').val())))))",
+        ".validate": "!newData.exists() || (newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 120 && newData.child('videoUrl').isString() && newData.child('videoUrl').val().matches(/^https:\\/\\//) && (!newData.child('thumbnailUrl').exists() || newData.child('thumbnailUrl').val() == '' || (newData.child('thumbnailUrl').isString() && newData.child('thumbnailUrl').val().matches(/^https:\\/\\//))) && (!newData.child('status').exists() || newData.child('status').val() == 'active' || newData.child('status').val() == 'removed') && (!newData.child('visibility').exists() || newData.child('visibility').val() == 'public' || newData.child('visibility').val() == 'private' || newData.child('visibility').val() == 'unlisted'))",
+        "viewsCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && newData.val() == data.val() + 1))"
+        },
+        "likesCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && (newData.val() == data.val() + 1 || newData.val() == data.val() - 1 || newData.val() == data.val())))"
+        },
+        "dislikesCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && (newData.val() == data.val() + 1 || newData.val() == data.val() - 1 || newData.val() == data.val())))"
+        },
+        "commentsCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && (newData.val() == data.val() + 1 || newData.val() == data.val() - 1)))"
+        },
+        "sharesCount": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && (newData.val() == 0 || newData.val() == 1)) || (data.exists() && newData.val() == data.val() + 1))"
+        }
+      }
+    },
+    "videoViews": {
+      "$videoId": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+        "$viewerUid": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $viewerUid && !data.exists() && newData.exists() && newData.child('viewerUid').val() == auth.uid && newData.child('ownerUid').val() != auth.uid && newData.child('watchDurationMs').val() >= 2000"
+        }
+      }
+    },
+    "videoLikes": {
+      "$videoId": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+        "$uid": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $uid",
+          ".validate": "!newData.exists() || (newData.child('userId').val() == auth.uid && (newData.child('reaction').val() == 'like' || newData.child('reaction').val() == 'dislike'))"
+        }
+      }
+    },
+    "videoComments": {
+      "$videoId": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+        "$commentId": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && data.child('authorUid').val() == auth.uid) || (data.exists() && !newData.exists() && root.child('videos').child($videoId).child('ownerUid').val() == auth.uid))",
+          ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 1000 && (!newData.child('authorAvatarUrl').exists() || newData.child('authorAvatarUrl').val() == '' || (newData.child('authorAvatarUrl').isString() && newData.child('authorAvatarUrl').val().matches(/^https:\\/\\//))))"
+        }
+      }
+    },
+    "videoShares": {
+      "$videoId": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+        "$shareId": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $shareId && !data.exists() && newData.exists() && newData.child('userId').val() == auth.uid"
+        }
+      }
+    },
+    "followers": {
+      "$creatorUid": {
+        ".read": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous')",
+        "$followerUid": {
+          ".write": "auth != null && auth.provider != 'anonymous' && (auth.token.firebase == null || auth.token.firebase.sign_in_provider != 'anonymous') && auth.uid == $followerUid && $followerUid != $creatorUid",
+          ".validate": "!newData.exists() || (newData.child('followerUid').val() == auth.uid && newData.child('creatorUid').val() == $creatorUid && newData.child('followerName').isString() && newData.child('followerName').val().length <= 80 && (!newData.child('followerAvatarUrl').exists() || newData.child('followerAvatarUrl').val() == '' || (newData.child('followerAvatarUrl').isString() && newData.child('followerAvatarUrl').val().matches(/^https:\\/\\//))))"
+        }
+      }
+    }
+  }
+}

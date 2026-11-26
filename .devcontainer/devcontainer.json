@@ -1,0 +1,30 @@
+{
+  "name": "VIEW1ON / NOVA Universal Cloud Workspace",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bullseye",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17",
+      "installGradle": true
+    }
+  },
+  "forwardPorts": [5173, 8085, 9099],
+  "postCreateCommand": "npm install --prefix functions --no-audit --no-fund && node scripts/version-manager.mjs check",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "fwcd.kotlin",
+        "mathiasfrohlich.Kotlin",
+        "vscjava.vscode-gradle",
+        "toba.vsfire",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "typescript.tsdk": "web/node_modules/typescript/lib",
+        "files.eol": "\n"
+      }
+    }
+  }
+}

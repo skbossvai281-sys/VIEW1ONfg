@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Zero-Trust Firebase Storage Rules for Media Uploads (Images, Videos, Thumbnails)
+// Enforces non-anonymous auth, strict filename extension + MIME parity, and immutable uploads.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isSafeFileName(fileName) {
+      return fileName.matches('^[a-zA-Z0-9_\\-]{3,80}\\.[a-z0-9]{2,5}$');
+    }
+
+    function isValidImageFile(fileName) {
+      return isSafeFileName(fileName) &&
+             fileName.matches('.*\\.(jpg|jpeg|png|webp|heic|gif)$') &&
+             request.resource != null &&
+             request.resource.size > 0 &&
+             request.resource.size <= 15 * 1024 * 1024 &&
+             request.resource.contentType != null &&
+             request.resource.contentType.matches('image/(jpeg|jpg|png|webp|heic|gif)');
+    }
+
+    function isValidVideoFile(fileName) {
+      return isSafeFileName(fileName) &&
+             fileName.matches('.*\\.(mp4|mov|webm|3gp|mkv)$') &&
+             request.resource != null &&
+             request.resource.size > 0 &&
+             request.resource.size <= 100 * 1024 * 1024 &&
+             request.resource.contentType != null &&
+             request.resource.contentType.matches('video/(mp4|quicktime|webm|3gpp|x-matroska)(;[a-zA-Z0-9_=.,\\- ]+)?');
+    }
+
+    // Authenticated uploads partitioned strictly by Firebase Auth UID and immutable once written
+    match /uploads/{uid}/images/{fileName} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid && isValidImageFile(fileName);
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /uploads/{uid}/videos/{fileName} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid && isValidVideoFile(fileName);
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /uploads/{uid}/thumbnails/{fileName} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid && isValidImageFile(fileName);
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Deny all other arbitrary paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

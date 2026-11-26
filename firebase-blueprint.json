@@ -1,0 +1,614 @@
+{
+  "entities": {
+    "OwnerConfig": {
+      "title": "OwnerConfig",
+      "description": "Single immutable Main Owner lock configuration for VIEW1ON.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "locked": { "type": "boolean" },
+        "requireEmailVerificationForAdmins": { "type": "boolean" },
+        "alertOnUnfamiliarDevice": { "type": "boolean" },
+        "maxFailedLoginAttempts": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerEmail", "locked", "requireEmailVerificationForAdmins", "alertOnUnfamiliarDevice", "maxFailedLoginAttempts", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated VIEW1ON user profile, preferences, and moderation status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "channelId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "blocked", "deleted"] },
+        "recentSearches": { "type": "array" },
+        "savedVideoIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "username", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "CreatorChannel": {
+      "title": "CreatorChannel",
+      "description": "Single Creator Channel linked 1-to-1 with an authenticated Firebase UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "channelName": { "type": "string" },
+        "username": { "type": "string" },
+        "handle": { "type": "string" },
+        "description": { "type": "string" },
+        "profilePhoto": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "coverPhoto": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "subscribers": { "type": "integer" },
+        "subscriberCount": { "type": "integer" },
+        "totalViews": { "type": "integer" },
+        "totalVideos": { "type": "integer" },
+        "videoCount": { "type": "integer" },
+        "isVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "channelName", "handle", "subscriberCount", "totalViews", "videoCount", "isVerified", "status", "createdAt", "updatedAt"]
+    },
+    "ChannelHandle": {
+      "title": "ChannelHandle",
+      "description": "Atomic unique @username reservation index mapped to a single Creator Channel UID.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "ownerUid", "username", "createdAt", "updatedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Video or Short uploaded to Cloudinary, Firebase Storage, or streamed via HTTPS.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "uid": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "creatorAvatarUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "caption": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "optimizedVideoUrl": { "type": "string" },
+        "hlsUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "tags": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
+        "isShort": { "type": "boolean" },
+        "durationSeconds": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "musicTitle": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "dislikesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "viewsCount": { "type": "integer" },
+        "processingStatus": { "type": "string", "enum": ["pending", "processing", "ready", "failed"] },
+        "status": { "type": "string", "enum": ["active", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "creatorName", "title", "videoUrl", "category", "visibility", "isShort", "durationSeconds", "likesCount", "dislikesCount", "commentsCount", "viewsCount", "status", "createdAt", "updatedAt"]
+    },
+    "VideoViewRecord": {
+      "title": "VideoViewRecord",
+      "description": "Deduplicated verified view linked to active viewer UID, video ID, and minimum watch time.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "viewerUid": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "watchDurationMs": { "type": "integer" },
+        "videoDurationMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "viewerUid", "ownerUid", "watchDurationMs", "createdAt"]
+    },
+    "VideoLike": {
+      "title": "VideoLike",
+      "description": "User-specific like or dislike state on a video.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "userId": { "type": "string" },
+        "reaction": { "type": "string", "enum": ["like", "dislike"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reaction", "createdAt"]
+    },
+    "VideoShareRecord": {
+      "title": "VideoShareRecord",
+      "description": "Deduplicated verified video share event per user.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "userId": { "type": "string" },
+        "shareChannel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "userId", "shareChannel", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Video comment or reply supporting editing and deletion.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "parentCommentId": { "type": "string" },
+        "edited": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "text", "status", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Subscription link from subscriber UID to creator channel UID.",
+      "type": "object",
+      "properties": {
+        "subscriberUid": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "creatorAvatarUrl": { "type": "string" },
+        "notificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subscriberUid", "creatorUid", "creatorName", "notificationsEnabled", "createdAt"]
+    },
+    "ChannelFollower": {
+      "title": "ChannelFollower",
+      "description": "Creator channel subscriber record for public subscriber list and count.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "followerUid": { "type": "string" },
+        "followerName": { "type": "string" },
+        "followerAvatarUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "followerUid", "followerName", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification for subscriptions, comments, replies, likes, announcements, and security events.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "type": { "type": "string", "enum": ["subscriber", "comment", "reply", "like", "announcement", "security"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "targetVideoId": { "type": "string" },
+        "targetChannelUid": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "type", "title", "body", "isRead", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User-submitted moderation report for a video, comment, or channel.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["video", "comment", "channel"] },
+        "targetId": { "type": "string" },
+        "parentVideoId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed", "action_taken"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "MonetizationRecord": {
+      "title": "MonetizationRecord",
+      "description": "Creator monetization application, watch-time metrics, and admin-reviewed status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "estimatedEarningsCents": { "type": "integer" },
+        "payoutMethod": { "type": "string" },
+        "reviewNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelName", "status", "estimatedEarningsCents", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Creator payout record managed by PAYMENT admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "payoutMethod": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "processing", "paid", "hold"] },
+        "processedByUid": { "type": "string" },
+        "referenceNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelName", "amountCents", "payoutMethod", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket managed by SUPPORT admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "adminReply": { "type": "string" },
+        "handledByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Task-permissioned admin record controlled exclusively by the single Main Owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "profileInfo": { "type": "string" },
+        "roleLabel": { "type": "string" },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["invited", "pending", "active", "suspended", "blocked"] },
+        "assignedByUid": { "type": "string" },
+        "invitationId": { "type": "string" },
+        "invitationAccepted": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "roleLabel", "permissions", "status", "assignedByUid", "invitationAccepted", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "AdminInvitation": {
+      "title": "AdminInvitation",
+      "description": "Pending admin invitation issued by the Main Owner.",
+      "type": "object",
+      "properties": {
+        "targetEmail": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "adminName": { "type": "string" },
+        "profileInfo": { "type": "string" },
+        "roleLabel": { "type": "string" },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetEmail", "adminName", "roleLabel", "permissions", "status", "invitedByUid", "createdAt", "updatedAt"]
+    },
+    "AdminSession": {
+      "title": "AdminSession",
+      "description": "Active or revoked admin session with device metadata and remote logout flag.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "networkType": { "type": "string" },
+        "active": { "type": "boolean" },
+        "revokedByOwner": { "type": "boolean" },
+        "isUnfamiliarDevice": { "type": "boolean" },
+        "loginAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "sessionId", "deviceId", "deviceType", "deviceName", "ipAddress", "networkType", "active", "revokedByOwner", "isUnfamiliarDevice", "loginAt", "lastSeenAt"]
+    },
+    "AdminLoginEvent": {
+      "title": "AdminLoginEvent",
+      "description": "Immutable login history record for admin and owner logins.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "loginStatus": { "type": "string", "enum": ["success", "failed", "blocked", "unverified_email"] },
+        "failureReason": { "type": "string" },
+        "isUnfamiliarDevice": { "type": "boolean" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "sessionId", "deviceId", "deviceType", "deviceName", "ipAddress", "loginStatus", "isUnfamiliarDevice", "timestamp"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable admin action and navigation telemetry log.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "pageOpened": { "type": "string" },
+        "actionUsed": { "type": "string" },
+        "permissionUsed": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "sessionId", "deviceId", "deviceType", "deviceName", "pageOpened", "actionUsed", "permissionUsed", "details", "timestamp"]
+    },
+    "SecurityAlert": {
+      "title": "SecurityAlert",
+      "description": "Security monitoring alert for unfamiliar devices, failed logins, or blocked sessions.",
+      "type": "object",
+      "properties": {
+        "alertType": { "type": "string" },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "targetUid": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "message": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "resolvedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertType", "severity", "targetUid", "targetEmail", "message", "resolved", "createdAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global VIEW1ON platform configuration managed strictly by Main Owner.",
+      "type": "object",
+      "properties": {
+        "uploadsEnabled": { "type": "boolean" },
+        "monetizationEnabled": { "type": "boolean" },
+        "minSubscribersForMonetization": { "type": "integer" },
+        "minViewsForMonetization": { "type": "integer" },
+        "announcementBanner": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploadsEnabled", "monetizationEnabled", "minSubscribersForMonetization", "minViewsForMonetization", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Community image and caption post managed by creators and content admins.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "caption": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "pending", "rejected", "blocked", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "authorName", "caption", "category", "likesCount", "commentsCount", "sharesCount", "featured", "status", "createdAt", "updatedAt"]
+    },
+    "CategoryItem": {
+      "title": "CategoryItem",
+      "description": "Platform content category with optional banner image and description.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "createdAt", "updatedAt"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Help Center FAQ managed by Support Admins and Main Owner.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["question", "answer", "category", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationCampaign": {
+      "title": "NotificationCampaign",
+      "description": "Persistent history of admin notification broadcasts and targeted alerts.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "targetScope": { "type": "string", "enum": ["all", "specific"] },
+        "targetUid": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "recipientCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "targetScope", "type", "title", "body", "recipientCount", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/ownerConfig/{configId}": {
+      "schema": { "$ref": "#/entities/OwnerConfig" },
+      "description": "Single Main Owner lock document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profiles."
+    },
+    "/creatorChannels/{channelId}": {
+      "schema": { "$ref": "#/entities/CreatorChannel" },
+      "description": "Single Creator Channel per UID."
+    },
+    "/creatorChannels/{channelId}/followers/{followerUid}": {
+      "schema": { "$ref": "#/entities/ChannelFollower" },
+      "description": "Deduplicated creator channel subscribers."
+    },
+    "/channelHandles/{handleId}": {
+      "schema": { "$ref": "#/entities/ChannelHandle" },
+      "description": "Unique normalized @username reservation registry."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Public, unlisted, and private videos and Shorts."
+    },
+    "/videos/{videoId}/views/{viewerUid}": {
+      "schema": { "$ref": "#/entities/VideoViewRecord" },
+      "description": "Deduplicated minimum-watch-time verified views."
+    },
+    "/videos/{videoId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/VideoLike" },
+      "description": "Per-user video reaction."
+    },
+    "/videos/{videoId}/shares/{shareUserId}": {
+      "schema": { "$ref": "#/entities/VideoShareRecord" },
+      "description": "Deduplicated verified video share events."
+    },
+    "/videos/{videoId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Video comments and replies."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Community posts and creator updates."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Channel post comments and replies."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "Managed content categories."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Help Center FAQs."
+    },
+    "/notificationCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/NotificationCampaign" },
+      "description": "Admin notification broadcast history."
+    },
+    "/users/{userId}/subscriptions/{creatorUid}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "User subscriptions to Creator Channels."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notification inbox."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Moderation reports."
+    },
+    "/monetization/{userId}": {
+      "schema": { "$ref": "#/entities/MonetizationRecord" },
+      "description": "Creator monetization applications and status."
+    },
+    "/paymentRecords/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Creator payout records."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User support tickets."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Permissioned admin registry controlled exclusively by Main Owner."
+    },
+    "/adminInvitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvitation" },
+      "description": "Pending admin invitations."
+    },
+    "/adminSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AdminSession" },
+      "description": "Active and revoked admin device sessions."
+    },
+    "/adminLoginHistory/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLoginEvent" },
+      "description": "Append-only admin login history."
+    },
+    "/adminActivityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Append-only admin activity history."
+    },
+    "/securityAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SecurityAlert" },
+      "description": "Security monitoring alerts."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Platform-level settings controlled by Main Owner."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Append-only admin audit log."
+    }
+  }
+}

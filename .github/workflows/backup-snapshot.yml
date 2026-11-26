@@ -1,0 +1,59 @@
+name: Automatic Repository Backup & Version Snapshot
+
+on:
+  schedule:
+    - cron: '0 2 * * 0' # Every Sunday 02:00 UTC
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Backup snapshot label
+        required: false
+        default: Manual safety backup
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  backup-snapshot:
+    name: Create Versioned Source Archive & Restore Point
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify version & security hygiene
+        run: |
+          node scripts/version-manager.mjs check
+          node scripts/security-check.mjs
+
+      - name: Create clean source restore archive
+        id: archive
+        run: |
+          VER=$(node -e "console.log(require('./version.json').version)")
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          OUT="view1on-v${VER}-${STAMP}.tar.gz"
+          git archive --format=tar.gz -o "$OUT" HEAD
+          echo "archive_file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "tag_name=backup/v${VER}-${STAMP}" >> "$GITHUB_OUTPUT"
+
+      - name: Tag restore point in GitHub repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.archive.outputs.tag_name }}" -m "Automatic backup: ${{ inputs.note || 'Scheduled snapshot' }}"
+          git push origin "${{ steps.archive.outputs.tag_name }}"
+
+      - name: Upload 90-day source backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.archive.outputs.tag_name }}
+          path: ${{ steps.archive.outputs.archive_file }}
+          retention-days: 90

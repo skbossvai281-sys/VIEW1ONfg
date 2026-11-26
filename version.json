@@ -1,0 +1,15 @@
+{
+  "appName": "VIEW1ON",
+  "brandName": "NOVA",
+  "applicationId": "com.view1on",
+  "version": "1.0.0",
+  "androidVersionCode": 1,
+  "iosBuildNumber": "1",
+  "releaseType": "Initial Release",
+  "platforms": [
+    "web",
+    "android",
+    "ios"
+  ],
+  "updatedAt": "2026-11-24T12:15:35-08:00"
+}

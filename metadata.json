@@ -1,0 +1,6 @@
+{
+  "name": "VIEW1ON",
+  "description": "VIEW1ON — YouTube-style video sharing platform for Android with Media3 video playback, Shorts, uploads, subscriptions, monetization, and creator channels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

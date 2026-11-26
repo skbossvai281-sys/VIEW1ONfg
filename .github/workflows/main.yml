@@ -1,0 +1,39 @@
+name: VIEW1ON Main Health Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    name: Multi-Platform Health & Security Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Eclipse Temurin JDK 21
+        id: setup-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure JAVA_HOME and PATH for JDK 21
+        run: |
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify version sync, security hygiene & test suites
+        run: |
+          node scripts/version-manager.mjs check
+          node scripts/security-check.mjs
+          node --test functions/security.test.js web/watchFeed.test.mjs web/editor.test.mjs scripts/devSystem.test.mjs
